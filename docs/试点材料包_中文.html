@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>门店运营分析 · 试点材料包</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  :root { --fg:#1d1d1b; --mut:#5f5d57; --line:#d9d6cf; --acc:#1f6fd1; --soft:#f4f2ee; --warn:#b4231a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--fg); background: #fff; font: 10.5pt/1.65 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif; }
+  main { max-width: 180mm; margin: 0 auto; padding: 8mm 0; }
+  .page { page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  h1 { font-size: 20pt; margin: 0 0 2mm; }
+  h2 { font-size: 14pt; margin: 0 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--fg); }
+  h3 { font-size: 11pt; margin: 5mm 0 1.5mm; }
+  p { margin: 0 0 2.5mm; }
+  .sub { color: var(--mut); margin-bottom: 6mm; }
+  .tag { display:inline-block; font-size: 8.5pt; color: var(--mut); border:1px solid var(--line); border-radius: 3px; padding: 0 2mm; margin-right: 1.5mm; }
+  ol, ul { margin: 0 0 3mm; padding-left: 6mm; }
+  li { margin: 0 0 1.4mm; }
+  .box { background: var(--soft); border-radius: 2mm; padding: 3.5mm 4.5mm; margin: 3mm 0; }
+  .warn { border-left: 3px solid var(--warn); background: #fbf1f0; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 2mm 0 3mm; }
+  th, td { border: 1px solid var(--line); padding: 1.8mm 2mm; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  .form td { height: 9mm; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 9mm; margin-bottom: 3mm; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 0.3mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--fg); color: #fff; font-size: 9pt; text-align: center; line-height: 6mm; }
+  .blank { display: inline-block; min-width: 38mm; border-bottom: 1px solid var(--fg); }
+  .sign { margin-top: 8mm; display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .note { font-size: 8.5pt; color: var(--mut); }
+  .poster { text-align: center; border: 3px solid var(--fg); border-radius: 4mm; padding: 14mm 10mm; margin-top: 10mm; }
+  .poster .icon { width: 34mm; height: 34mm; margin: 0 auto 6mm; }
+  .poster .big { font-size: 34pt; font-weight: 800; letter-spacing: 2mm; margin: 0 0 6mm; }
+  .poster .mid { font-size: 14pt; margin: 0 0 4mm; }
+  .poster .small { font-size: 10.5pt; color: var(--mut); }
+  .cut { margin-top: 10mm; border-top: 1px dashed var(--line); padding-top: 4mm; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: var(--soft); padding: 0.3mm 1.2mm; border-radius: 1mm; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- ============================== 1. 试点流程 ============================== -->
+<section class="page">
+  <h1>门店运营分析 · 试点材料包</h1>
+  <p class="sub">适用：茶饮店 / 茶馆 / 咖啡店的免费试点（1–2 周）。<span class="tag">内部使用</span><span class="tag">可打印</span></p>
+
+  <h2>一、试点流程</h2>
+  <ol class="steps">
+    <li><b>和老板确认合作方式</b>：免费试用 1–2 周，换真实反馈；数据只在我的电脑上分析，不外传，试点结束删除。</li>
+    <li><b>老板先告知员工</b>：发《员工告知书》（第三页），员工签收；店内贴《监控提示》（第四页）。<b>这一步做完才开始。</b></li>
+    <li><b>拿录像</b>：从店里的监控导出一段<b>高峰期 30–60 分钟</b>的录像（方法见第二页）。先不用接实时画面。</li>
+    <li><b>划区域</b>：<code>python cafe_monitor.py setup 录像.mp4</code>，点出吧台（W）和每张桌子（S），按 U 点一下员工工服取色。</li>
+    <li><b>分析</b>：<code>python cafe_monitor.py run 录像.mp4 --zones zones.json --start-time 14:00</code>（14:00 改成录像开始的钟点）。</li>
+    <li><b>人工记录（做实验）</b>：同一段录像，自己看一遍，把每桌的入座、离开时间填进《人工记录表》（第五页 / 程序生成的 CSV）。</li>
+    <li><b>对比准确率</b>：<code>python cafe_monitor.py check output\cafe_录像名 --truth 人工记录.csv</code>，得到识别率和时长误差。</li>
+    <li><b>给老板看结果、做访谈</b>：带上标注视频和日报，按第六页的问题问，记录反馈。</li>
+  </ol>
+
+  <div class="box">
+    <b>试点成功的标准（建议）</b>
+    <ul>
+      <li>桌次识别率 ≥ 90%，停留时长误差 ≤ 10%</li>
+      <li>老板能说出至少一个"以前不知道、现在知道了"的情况（比如几点吧台常没人、哪几张桌坐得最久）</li>
+      <li>老板愿意继续用，或者愿意介绍给别的店</li>
+    </ul>
+  </div>
+
+  <div class="box warn">
+    <b>红线（不能做）</b>
+    <ul>
+      <li>包间、休息室、更衣室、卫生间里面的画面：不装、不分析。</li>
+      <li>不做人脸识别，不认"是谁"；不把录像或截图发到群里、朋友圈。</li>
+      <li>"长时间未走动"不等于偷懒，不能单凭这个数据扣钱、处罚员工——这一点要提前跟老板讲清楚。</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================== 2. 导出录像 + 摄像头 ============================== -->
+<section class="page">
+  <h2>二、怎么从店里的监控拿到录像</h2>
+  <p>不同品牌、型号的菜单名字不一样，找带<b>"回放 / 录像查询 / 备份 / 剪辑 / 下载"</b>字样的功能即可。</p>
+
+  <h3>方式 A：硬盘录像机（NVR，一般放在收银台下面、接着显示器）</h3>
+  <ol>
+    <li>录像机上插一个 <b>U 盘</b>（建议 32GB 以上，FAT32 或 exFAT 格式）。</li>
+    <li>鼠标右键 → <b>回放</b> → 选对着大堂/吧台的那个摄像头、选日期和时间段（高峰期 30–60 分钟）。</li>
+    <li>找 <b>剪辑 / 备份 / 导出</b>，格式选 <b>MP4</b>（如果只能选 .dav / .h264 等格式，也先导出，回来再转换）。</li>
+    <li>导出后 U 盘拷到电脑。<b>文件名改成英文</b>（如 <code>tea_0114.mp4</code>）。</li>
+  </ol>
+
+  <h3>方式 B：手机 App（萤石云视频、海康互联、乐橙等）</h3>
+  <ol>
+    <li>在老板手机上打开 App → 选摄像头 → <b>回放</b>，选时间段。</li>
+    <li>用 <b>剪辑 / 下载</b> 保存到手机，再传到电脑。部分型号只有云存储才能下载，以实际为准。</li>
+  </ol>
+
+  <h3>方式 C：实时接入（第二阶段再做）</h3>
+  <p>摄像头支持 <b>RTSP</b> 的话，可以直接接电脑实时分析：<code>python cafe_monitor.py run "rtsp://用户名:密码@IP地址:554/..." --zones zones.json</code>。
+    地址格式各品牌不同，看摄像头说明书或后台。部分萤石型号需要先在 App 里开启"局域网 / RTSP"。</p>
+
+  <h3>选哪个摄像头的画面</h3>
+  <table>
+    <tr><th>好的画面</th><th>不好的画面</th></tr>
+    <tr><td>从高处斜着往下拍，能同时看到吧台和大部分座位</td><td>平视、人和人前后挡在一起</td></tr>
+    <tr><td>光线稳定，白天或灯光充足</td><td>正对窗户、逆光，人是黑影</td></tr>
+    <tr><td>1080P 或更高</td><td>画面很糊、或只拍到门口</td></tr>
+  </table>
+
+  <h3>需要老板告诉你的</h3>
+  <table>
+    <tr><th style="width:42%">问题</th><th>记录</th></tr>
+    <tr><td>员工有没有统一工服？什么颜色？</td><td></td></tr>
+    <tr><td>吧台 / 操作区在画面哪里？顾客能不能进？</td><td></td></tr>
+    <tr><td>有没有包间？（包间内部不分析）</td><td></td></tr>
+    <tr><td>营业时间、最忙的时段</td><td></td></tr>
+    <tr><td>摄像头品牌、有几个、录像保存多少天</td><td></td></tr>
+  </table>
+</section>
+
+<!-- ============================== 3. 员工告知书 ============================== -->
+<section class="page">
+  <h2>三、员工告知书（模板）</h2>
+  <p class="note">本模板供参考，不构成法律意见。正式使用前，建议由门店根据实际情况修改，并按《劳动合同法》第四条的程序纳入员工手册/规章制度。</p>
+
+  <h3 style="text-align:center;font-size:14pt;margin-top:4mm">关于门店视频监控及运营数据统计的告知书</h3>
+  <p>各位同事：</p>
+  <p>为提升门店服务质量和运营效率，<span class="blank"></span>（以下称"本店"）自 <span class="blank" style="min-width:20mm"></span> 年
+    <span class="blank" style="min-width:10mm"></span> 月 <span class="blank" style="min-width:10mm"></span> 日起，试用"门店运营分析"软件，对店内公共区域的监控画面进行统计分析。根据《中华人民共和国个人信息保护法》，现将有关情况告知如下：</p>
+  <ol>
+    <li><b>目的</b>：了解客流、座位使用和吧台服务情况，用于排班、动线和服务流程的优化。</li>
+    <li><b>处理的信息</b>：监控画面中人员的位置、在各区域停留的时长（如吧台在岗时长、到桌边服务次数）。系统<b>不进行人脸识别，不识别具体是谁</b>，只区分"员工 / 顾客"。</li>
+    <li><b>范围</b>：仅限大堂、吧台等公共区域。<b>休息室、更衣室、卫生间、包间内部不安装、不分析。</b></li>
+    <li><b>存储</b>：分析在本店电脑本地进行，<b>不上传到网络</b>。监控录像按规定期限保存，到期删除；统计结果仅供店长查看。</li>
+    <li><b>使用限制</b>：统计数据仅作为运营参考。"长时间未走动"等数据只表示人员没有移动，<b>不单独作为考核、扣款或处罚的依据</b>。</li>
+    <li><b>你的权利</b>：你可以查阅与本人相关的统计结果，对数据提出异议或意见。联系人：<span class="blank"></span> 电话：<span class="blank"></span></li>
+  </ol>
+  <p style="text-align:right;margin-top:6mm">门店（盖章）：<span class="blank"></span><br>日期：<span class="blank"></span></p>
+
+  <div class="cut">
+    <b>员工签收回执</b>
+    <p>本人已阅读并知悉上述告知内容。</p>
+    <div class="sign">
+      <div>员工签名：<span class="blank"></span></div>
+      <div>日期：<span class="blank"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 4. 店内提示牌 ============================== -->
+<section class="page">
+  <div class="poster">
+    <svg class="icon" viewBox="0 0 64 64" aria-hidden="true">
+      <rect x="6" y="18" width="38" height="22" rx="4" fill="#1d1d1b"/>
+      <circle cx="16" cy="29" r="5" fill="#fff"/><circle cx="16" cy="29" r="2.5" fill="#1d1d1b"/>
+      <path d="M44 24 L58 17 L58 41 L44 34 Z" fill="#1d1d1b"/>
+      <rect x="22" y="40" width="6" height="12" fill="#1d1d1b"/><rect x="14" y="52" width="22" height="4" rx="2" fill="#1d1d1b"/>
+    </svg>
+    <p class="big">视频监控区域</p>
+    <p class="mid">本店公共区域已安装视频监控</p>
+    <p class="mid">用于安全防范及门店运营统计（仅统计人数与停留时长）<br>不进行人脸识别 · 不识别个人身份</p>
+    <p class="small" style="margin-top:8mm">管理单位：<span class="blank"></span>　　联系电话：<span class="blank"></span></p>
+  </div>
+  <p class="note" style="margin-top:6mm">贴在入口和吧台附近显眼的位置（A4 打印或放大到 A3）。《公共安全视频图像信息系统管理条例》要求设置显著的提示标识。</p>
+</section>
+
+<!-- ============================== 5. 人工记录表 ============================== -->
+<section class="page">
+  <h2>四、人工记录表（做准确率实验用）</h2>
+  <p>一边用播放器看录像，一边记下每桌<b>有人坐下</b>和<b>人全部离开</b>的时间。时间填<b>播放器上的时间</b>（从 0:00 开始，例如 0:05:10）。
+    吧台没有员工的时间段也可以记，桌位写"吧台无人"。也可以直接用程序生成的 CSV 表（<code>python cafe_monitor.py check output\cafe_录像名</code>），用 Excel 填。</p>
+  <div class="box">
+    <b>记录小技巧</b>
+    <ul>
+      <li>每次只盯一张桌，1.5–2 倍速看，到"坐下 / 离开"时暂停记时间。</li>
+      <li>顾客短暂起身（取东西、上洗手间）又回来，算同一桌，不用拆开。</li>
+      <li>录像选 30–60 分钟就够；同一段录像，人工和系统的结果才能对比。</li>
+    </ul>
+  </div>
+  <table class="form">
+    <tr><th style="width:18%">桌位</th><th style="width:18%">入座时间</th><th style="width:18%">离开时间</th><th style="width:10%">人数</th><th>备注</th></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+</section>
+
+<!-- ============================== 6. 老板访谈 ============================== -->
+<section class="page">
+  <h2>五、老板访谈问题</h2>
+  <h3>试点前（了解需求，10 分钟）</h3>
+  <ol>
+    <li>现在店里最头疼的管理问题是什么？（人手、服务速度、员工状态、翻台……）</li>
+    <li>现在怎么知道店里的情况？多久看一次监控？</li>
+    <li>如果每天打烊后手机上收到一份日报，你最想看到哪 3 个数字？</li>
+    <li>哪种情况发生时，你希望<b>马上</b>收到提醒？（例如吧台没人超过几分钟）</li>
+    <li>店里已经在用哪些系统？（收银、外卖、会员）</li>
+  </ol>
+  <h3>看完结果后（验证价值，15 分钟）</h3>
+  <ol>
+    <li>日报里哪个数据最有用？哪个没用？</li>
+    <li>有没有发现以前不知道的情况？具体是什么？</li>
+    <li>数据和你的感觉对得上吗？哪里不对？</li>
+    <li>如果要你付费，你觉得每月多少钱合理？按店还是按摄像头算更容易接受？</li>
+    <li>还缺什么功能，你才愿意一直用？</li>
+    <li>你身边还有哪些老板可能需要？愿不愿意帮忙介绍？</li>
+    <li>员工知道后是什么反应？有没有担心？</li>
+  </ol>
+  <h3>访谈记录</h3>
+  <table class="form">
+    <tr><th style="width:30%">问题</th><th>老板原话 / 要点</th></tr>
+    <tr><td></td><td></td></tr><tr><td></td><td></td></tr><tr><td></td><td></td></tr>
+    <tr><td></td><td></td></tr><tr><td></td><td></td></tr><tr><td></td><td></td></tr>
+  </table>
+  <p class="note">提示：价格以老板的回答为准，不要先报价；把原话记下来，比你的总结更有用。</p>
+</section>
+
+</main>
+</body>
+</html>

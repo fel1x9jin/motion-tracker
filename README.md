@@ -285,6 +285,23 @@ python cafe_monitor.py run "rtsp://用户名:密码@192.168.1.64:554/stream1" --
 
 Windows 双击：`cafe_setup.bat`（把录像拖到它上面，或直接双击用摄像头）→ `cafe_live.bat`（摄像头实时）。
 
+### 中文界面
+画面文字和日报默认是中文（`--lang en` 切换成英文）。默认区域名自动显示成中文：`BAR` → 吧台，`T1` → 1号桌；自己起的名字（如"后区"、"包间外"）原样显示。
+画面上显示中文需要 Pillow（`pip install pillow`）和系统字体（Windows 自带微软雅黑即可），没有的话自动退回英文。
+画面很小的录像（比如 640×360）输出时会自动放大到 1280 宽，标签更清楚。
+
+### 试点实验：测准确率
+```bash
+python cafe_monitor.py check output/cafe_test                         # 生成《人工记录.csv》模板
+python cafe_monitor.py check output/cafe_test --truth 人工记录.csv     # 人工记录 vs 系统结果
+```
+人工记录表里填每桌的入座 / 离开时间（播放器上的时间；用 `--clock` 则填画面上的钟点，分析时需加 `--start-time`），
+"吧台无人"的时间段也可以记。输出桌次识别率、准确率、停留时长误差、吧台无人逐秒一致率，以及逐桌对比明细 `accuracy.csv`。
+Excel 另存的 CSV（GBK 编码）也能读。
+
+### 试点材料包（可打印）
+- `docs/试点材料包_中文.pdf`：试点流程、从监控导出录像、员工告知书、店内监控提示牌、人工记录表、老板访谈问题
+
 常用参数：`--uniform` 工服颜色、`--idle 120` 员工原地不动多少秒算"长时间未走动"、`--alert 60` 吧台没人多少秒提醒、
 `--seat-grace 30` 座位空多久算这桌结束、`--blur-faces` 输出视频给人脸打码、`--fps 10` 每秒分析几帧、
 `--model yolox_tiny.onnx` 更准的模型（首次自动下载约 20MB）、`--imgsz 640` 远处的人更准。

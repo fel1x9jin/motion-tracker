@@ -1,5 +1,6 @@
 opencv-python>=4.8
 numpy>=1.24
 scipy>=1.10
+pillow>=9.0          # 画面上显示中文（没有也能跑，只显示英文）
 # 可选：yolo 模式（按类别识别人/车/球……）才需要，会顺带装上 PyTorch，体积较大
 # ultralytics>=8.0

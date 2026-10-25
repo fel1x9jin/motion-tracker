@@ -115,6 +115,8 @@ class CafeConfig:
     model: str = "yolox_nano.onnx"
     imgsz: int = 416
     conf: float = 0.35
+    lang: str = "zh"                        # 画面和日报的语言：zh 中文 / es 西班牙语 / en 英语
+    font: Optional[str] = None              # 字体文件（不填自动找系统字体）
 
     @staticmethod
     def load(path: str, **overrides) -> "CafeConfig":
@@ -212,6 +214,207 @@ def blur_heads(img: np.ndarray, boxes, scale: float = 1.0):
 
 
 # ============================================================================
+# 多语言（画面 + 日报）
+# ============================================================================
+TEXT = {
+    "zh": {
+        "staff": "员工", "guest": "顾客", "post": "在{z}", "serving": "服务 {t}", "floor": "走动中",
+        "still": "未走动 {d}", "phone": "疑似看手机", "empty": "{z} 无人 {d}", "staffed": "{z} 有人",
+        "away": "暂离", "people": "{n}人",
+        "hud_guests": "顾客 {n}", "hud_tables": "在用桌 {a}/{b}", "hud_staff": "员工 {n}", "hud_post": "在岗 {n}",
+        "hud_today": "今日 {n} 桌 · 平均停留 {avg} · 最多 {peak} 人",
+        "alert": "{z}无人 {d} · 店内 {n} 位顾客",
+        "zone_bar": "吧台", "zone_table": "{n}号桌",
+        # 日报
+        "title": "门店日报", "duration": "时长", "generated": "生成于",
+        "c_sessions": "桌次（翻台）", "c_avg": "平均每桌停留", "c_peak": "同时在店最多顾客",
+        "c_staffed": "吧台有人的时间", "c_alerts": "吧台无人提醒",
+        "h_chart": "人数时间分布", "h_tables": "座位", "h_detail": "每一桌明细", "h_staff": "员工", "h_alerts": "吧台无人提醒",
+        "legend": "柱子 = 每 {b} 的平均人数", "legend_bar": "；下面细条 = 吧台有人的比例（蓝：基本一直有人，黄：一半时间，红：大多没人）",
+        "tip": "{t}：平均 {g:.1f} 位顾客、{s:.1f} 位员工", "tip_bar": "，吧台有人 {p:.0f}%",
+        "no_data": "没有数据", "no_seats": "没有划座位区", "no_staff": "画面里没有识别到员工",
+        "th_table": "桌位", "th_sessions": "桌次", "th_occupied": "累计有人", "th_usage": "使用率",
+        "th_time": "时间", "th_stay": "停留", "th_maxp": "最多人数",
+        "th_id": "编号", "th_seen": "出现时间", "th_post": "在岗", "th_serving": "桌边服务", "th_floor": "其他区域",
+        "th_still": "长时间未走动", "th_visits": "服务次数", "th_phone": "疑似看手机",
+        "th_last": "持续", "th_guests_then": "当时在店顾客",
+        "mix_post": "在岗", "mix_serving": "桌边服务", "mix_floor": "其他区域",
+        "mix_tail": "桌边服务 {v} 次　·　长时间未走动累计 {d}",
+        "id_note": "编号是系统临时分配的：同一个员工被挡住或离开画面后再出现，可能会换一个编号，所以请看总时长，而不是按编号对应具体的人。",
+        "foot": "以上数据由摄像头画面自动统计，可能有误差（遮挡、光线、人挤在一起时尤其如此），仅供门店运营参考。"
+                "“长时间未走动”只表示人在原地没有移动（可能在做茶饮、看单、等机器），不代表偷懒或违规，"
+                "请结合实际情况判断，不要单凭此数据评价或处罚员工。使用前请告知员工、在店内张贴监控提示。",
+        "csv_seats": ["桌位", "开始", "结束", "时长(分钟)", "最多人数"],
+        "csv_staff": ["员工编号", "识别依据", "首次出现", "最后出现", "在画面(分钟)", "在岗(分钟)", "桌边服务(分钟)",
+                      "其他区域(分钟)", "长时间未走动(分钟)", "桌边服务次数", "疑似看手机(分钟)"],
+        "csv_events": ["时间", "事件", "详情"],
+        "by": {"uniform": "工服颜色", "zone": "员工区"},
+        "where": {"post": "在岗", "serving": "桌边", "floor": "其他区域"},
+        "ev": {"visit": "员工到桌边服务", "still_start": "员工长时间未走动（开始）", "still_end": "员工长时间未走动（结束）",
+               "alert_start": "提醒：吧台无人（开始）", "alert_end": "提醒：吧台无人（结束）"},
+    },
+    "es": {
+        "staff": "PERSONAL", "guest": "CLIENTE", "post": "EN {z}", "serving": "ATENDIENDO {t}", "floor": "EN SALA",
+        "still": "QUIETO {d}", "phone": "¿MÓVIL?", "empty": "{z} VACÍA {d}", "staffed": "{z} ATENDIDA",
+        "away": "ausente", "people": "{n} pers.",
+        "hud_guests": "CLIENTES {n}", "hud_tables": "MESAS {a}/{b}", "hud_staff": "PERSONAL {n}", "hud_post": "EN PUESTO {n}",
+        "hud_today": "HOY {n} mesas · media {avg} · máx. {peak}",
+        "alert": "{z} SIN PERSONAL {d} · {n} CLIENTES EN EL LOCAL",
+        "zone_bar": "BARRA", "zone_table": "MESA {n}",
+        "title": "Informe diario del local", "duration": "Duración", "generated": "Generado",
+        "c_sessions": "Mesas ocupadas (rotación)", "c_avg": "Estancia media por mesa", "c_peak": "Máx. clientes a la vez",
+        "c_staffed": "Tiempo con barra atendida", "c_alerts": "Avisos de barra vacía",
+        "h_chart": "Personas a lo largo del tiempo", "h_tables": "Mesas", "h_detail": "Detalle por mesa", "h_staff": "Personal",
+        "h_alerts": "Avisos de barra vacía",
+        "legend": "barras = media de personas cada {b}",
+        "legend_bar": "; franja inferior = barra atendida (azul: casi siempre, amarillo: la mitad, rojo: casi nunca)",
+        "tip": "{t}: media {g:.1f} clientes, {s:.1f} empleados", "tip_bar": ", barra atendida {p:.0f}%",
+        "no_data": "Sin datos", "no_seats": "No hay mesas definidas", "no_staff": "No se ha detectado personal en la imagen",
+        "th_table": "Mesa", "th_sessions": "Ocupaciones", "th_occupied": "Tiempo ocupada", "th_usage": "Uso",
+        "th_time": "Horario", "th_stay": "Estancia", "th_maxp": "Máx. personas",
+        "th_id": "N.º", "th_seen": "Visto", "th_post": "En puesto", "th_serving": "En mesas", "th_floor": "Otras zonas",
+        "th_still": "Sin moverse", "th_visits": "Visitas a mesas", "th_phone": "¿Móvil?",
+        "th_last": "Duración", "th_guests_then": "Clientes en el local",
+        "mix_post": "En puesto", "mix_serving": "Atendiendo mesas", "mix_floor": "Otras zonas",
+        "mix_tail": "{v} visitas a mesas · sin moverse en total {d}",
+        "id_note": "Los números son temporales: si un empleado queda tapado o sale de la imagen, al volver puede recibir otro número. "
+                   "Fíjese en los tiempos totales, no en un número concreto.",
+        "foot": "Datos calculados automáticamente a partir de la cámara; pueden contener errores (oclusiones, luz, grupos de personas). "
+                "Solo como referencia operativa. «Sin moverse» indica únicamente que la persona no se ha desplazado "
+                "(puede estar preparando bebidas o esperando una máquina); no significa falta de trabajo ni incumplimiento. "
+                "No utilice estos datos por sí solos para evaluar o sancionar a nadie. Antes de usarlo informe por escrito a los "
+                "trabajadores y coloque el cartel de zona videovigilada; conserve las grabaciones un máximo de 1 mes.",
+        "csv_seats": ["Mesa", "Inicio", "Fin", "Duración (min)", "Máx. personas"],
+        "csv_staff": ["N.º", "Detectado por", "Primera vez", "Última vez", "Visible (min)", "En puesto (min)", "En mesas (min)",
+                      "Otras zonas (min)", "Sin moverse (min)", "Visitas a mesas", "¿Móvil? (min)"],
+        "csv_events": ["Hora", "Evento", "Detalle"],
+        "by": {"uniform": "uniforme", "zone": "zona de personal"},
+        "where": {"post": "en puesto", "serving": "en mesa", "floor": "otras zonas"},
+        "ev": {"visit": "Empleado atiende mesa", "still_start": "Empleado sin moverse (inicio)",
+               "still_end": "Empleado sin moverse (fin)", "alert_start": "Aviso: barra vacía (inicio)",
+               "alert_end": "Aviso: barra vacía (fin)"},
+    },
+    "en": {
+        "staff": "STAFF", "guest": "GUEST", "post": "AT {z}", "serving": "SERVING {t}", "floor": "FLOOR",
+        "still": "STILL {d}", "phone": "PHONE?", "empty": "{z} EMPTY {d}", "staffed": "{z} STAFFED",
+        "away": "away", "people": "x{n}",
+        "hud_guests": "GUESTS {n}", "hud_tables": "TABLES {a}/{b}", "hud_staff": "STAFF {n}", "hud_post": "AT POST {n}",
+        "hud_today": "TODAY {n} tables · avg stay {avg} · peak {peak}",
+        "alert": "{z} EMPTY {d} · {n} GUESTS IN STORE",
+        "zone_bar": "BAR", "zone_table": "T{n}",
+        "title": "Store daily report", "duration": "Duration", "generated": "Generated",
+        "c_sessions": "Table sessions", "c_avg": "Avg stay per table", "c_peak": "Peak guests at once",
+        "c_staffed": "Bar staffed time", "c_alerts": "Bar-empty alerts",
+        "h_chart": "People over time", "h_tables": "Tables", "h_detail": "Table sessions", "h_staff": "Staff",
+        "h_alerts": "Bar-empty alerts",
+        "legend": "bars = average people per {b}", "legend_bar": "; thin strip = bar staffed share (blue: mostly, yellow: half, red: rarely)",
+        "tip": "{t}: avg {g:.1f} guests, {s:.1f} staff", "tip_bar": ", bar staffed {p:.0f}%",
+        "no_data": "No data", "no_seats": "No table zones defined", "no_staff": "No staff detected",
+        "th_table": "Table", "th_sessions": "Sessions", "th_occupied": "Occupied", "th_usage": "Usage",
+        "th_time": "Time", "th_stay": "Stay", "th_maxp": "Max people",
+        "th_id": "ID", "th_seen": "Seen", "th_post": "At post", "th_serving": "At tables", "th_floor": "Elsewhere",
+        "th_still": "Still", "th_visits": "Table visits", "th_phone": "Phone?",
+        "th_last": "Duration", "th_guests_then": "Guests in store",
+        "mix_post": "At post", "mix_serving": "At tables", "mix_floor": "Elsewhere",
+        "mix_tail": "{v} table visits · still in total {d}",
+        "id_note": "IDs are temporary: the same person may get a new ID after being hidden or leaving the frame. Look at totals.",
+        "foot": "Generated automatically from camera images and may contain errors. For operational reference only. "
+                "'Still' only means the person did not move; it does not mean idleness or misconduct. "
+                "Do not evaluate or discipline anyone based on this data alone. Inform staff and display camera signage before use.",
+        "csv_seats": ["Table", "Start", "End", "Minutes", "Max people"],
+        "csv_staff": ["ID", "Detected by", "First seen", "Last seen", "Visible (min)", "At post (min)", "At tables (min)",
+                      "Elsewhere (min)", "Still (min)", "Table visits", "Phone? (min)"],
+        "csv_events": ["Time", "Event", "Details"],
+        "by": {"uniform": "uniform", "zone": "staff zone"},
+        "where": {"post": "at post", "serving": "at table", "floor": "elsewhere"},
+        "ev": {"visit": "Staff visits table", "still_start": "Staff still (start)", "still_end": "Staff still (end)",
+               "alert_start": "Alert: bar empty (start)", "alert_end": "Alert: bar empty (end)"},
+    },
+}
+
+FONT_CANDIDATES = [
+    r"C:\Windows\Fonts\msyh.ttc", r"C:\Windows\Fonts\msyhbd.ttc", r"C:\Windows\Fonts\simhei.ttf",
+    r"C:\Windows\Fonts\simsun.ttc", r"C:\Windows\Fonts\arial.ttf",
+    "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/STHeiti Medium.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc", "/Library/Fonts/Arial Unicode.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+
+class TextDraw:
+    """用 Pillow + 系统字体画文字（中文、西班牙语重音都能显示）。没有 Pillow / 字体时退回 OpenCV（只能显示英文）。"""
+
+    def __init__(self, font_path: Optional[str] = None, lang: str = "zh"):
+        self.ok = False
+        self._fonts = {}
+        try:
+            from PIL import Image, ImageDraw, ImageFont          # noqa: F401
+            self._Image, self._ImageDraw, self._ImageFont = Image, ImageDraw, ImageFont
+        except ImportError:
+            sys.stderr.write("提示：没装 Pillow，画面文字只能显示英文。安装：pip install pillow\n")
+            return
+        cands = ([font_path] if font_path else []) + FONT_CANDIDATES
+        if lang != "zh":       # 西语/英语优先用不带中文的常规字体也可以，这里统一用支持最全的
+            pass
+        for c in cands:
+            if c and os.path.isfile(c):
+                try:
+                    ImageFont.truetype(c, 20)
+                    self.path = c
+                    self.ok = True
+                    break
+                except OSError:
+                    continue
+        if not self.ok:
+            sys.stderr.write("提示：没找到中文字体，画面文字只能显示英文（可用 --font 指定字体文件）\n")
+
+    def font(self, px: int):
+        px = max(8, int(px))
+        f = self._fonts.get(px)
+        if f is None:
+            f = self._fonts[px] = self._ImageFont.truetype(self.path, px)
+        return f
+
+    def size(self, text: str, px: int) -> Tuple[int, int]:
+        x0, y0, x1, y1 = self.font(px).getbbox(text)
+        return x1 - x0, y1 - y0
+
+    def render(self, img: np.ndarray, ops: list) -> np.ndarray:
+        """ops: ("label", text, x, y, color_bgr, px, above) / ("text", text, x, y, color_bgr, px) / ("box", x0,y0,x1,y1,color_bgr)"""
+        rgb = self._Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+        d = self._ImageDraw.Draw(rgb)
+        W, H = rgb.size
+        for op in ops:
+            if op[0] == "box":
+                _, x0, y0, x1, y1, col = op
+                d.rectangle([x0, y0, x1, y1], fill=tuple(int(c) for c in col[::-1]))
+            elif op[0] == "text":
+                _, text, x, y, col, px = op
+                f = self.font(px)
+                bx = f.getbbox(text)
+                d.text((x - bx[0], y - bx[1]), text, font=f, fill=tuple(int(c) for c in col[::-1]))
+            else:
+                _, text, x, y, col, px, above = op
+                f = self.font(px)
+                bx = f.getbbox(text)
+                tw, th = bx[2] - bx[0], bx[3] - bx[1]
+                pad = max(2, px // 5)
+                bw, bh = tw + 2 * pad, th + 2 * pad
+                x0 = int(min(max(0, x), W - bw))
+                y0 = int(y - bh if above else y)
+                if y0 < 0:
+                    y0 = int(y)
+                y0 = int(min(max(0, y0), H - bh))
+                d.rectangle([x0, y0, x0 + bw, y0 + bh], fill=tuple(int(c) for c in col[::-1]))
+                lum = 0.114 * col[0] + 0.587 * col[1] + 0.299 * col[2]
+                d.text((x0 + pad - bx[0], y0 + pad - bx[1]), text, font=f,
+                       fill=(0, 0, 0) if lum > 150 else (255, 255, 255))
+        return cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
+
+
+# ============================================================================
 # 每个人 / 每张桌子的状态
 # ============================================================================
 @dataclass
@@ -281,6 +484,11 @@ class CafeMonitor:
         self.samples: List[dict] = []
         self.peak_guests = 0
         self.frames = 0
+        if cfg.lang not in TEXT:
+            raise ValueError(f"语言只支持：{', '.join(TEXT)}")
+        self.T = TEXT[cfg.lang]                       # 日报用的语言
+        self.td = TextDraw(cfg.font, cfg.lang)
+        self.TV = self.T if (self.td.ok or cfg.lang == "en") else TEXT["en"]   # 画面用的语言（没字体时退回英文）
 
     # ---------------------------------------------------------------- helpers
     def clock(self, t: float) -> str:
@@ -308,6 +516,10 @@ class CafeMonitor:
         self.prev_t = t
         self.frames += 1
         objs = self.pipe.update(frame, t=t, frame_no=frame_no)
+        if self.frames == 1 and max(self.pipe.ow, self.pipe.oh) < 1280:
+            # 小画面（比如 640×360）输出时放大到 1280 宽，标签才看得清
+            k = 1280 / max(self.pipe.ow, self.pipe.oh)
+            self.pipe.ow, self.pipe.oh = mt._even(self.pipe.ow * k), mt._even(self.pipe.oh * k)
         phones = []
         if cfg.phone and isinstance(self.pipe.yolo, mt.YoloxDetector):
             k = self.pipe.to_orig
@@ -324,7 +536,8 @@ class CafeMonitor:
             x1, y1, x2, y2 = o["box"]
             foot, center = ((x1 + x2) / 2, y2), ((x1 + x2) / 2, (y1 + y2) / 2)
             pts = [foot, center]
-            work = self._zone_of(pts, self.work)
+            # 吧台只看脚的位置：在吧台前排队点单的顾客，脚在台面外面，不会被当成员工
+            work = self._zone_of([foot], self.work)
             seat = self._zone_of(pts, list(z.zone for z in self.seats.values()))
             o["_work"], o["_seat"] = work, seat
 
@@ -393,7 +606,7 @@ class CafeMonitor:
         elif seat and not p._visit_counted and t - p._visit_since >= self.cfg.visit_min_s:
             p._visit_counted = True
             p.visits += 1
-            self._event("员工到桌边服务", p._visit_since, staff_id=p.id, table=seat)
+            self._event("visit", p._visit_since, staff_id=p.id, table=seat)
 
     def _still(self, p: Person, t: float, foot, h: float, dts: float):
         cfg = self.cfg
@@ -408,13 +621,12 @@ class CafeMonitor:
         if still and not p.still:
             p.still_since = max(t - cfg.idle_s, p.still_end, p.first_t)
             p.t_still += t - p.still_since
-            self._event("员工长时间未走动（开始）", p.still_since, staff_id=p.id,
-                        where={"post": "在岗", "serving": "桌边", "floor": "其他区域"}.get(p.status, ""))
+            self._event("still_start", p.still_since, staff_id=p.id, where=p.status)
         elif still:
             p.t_still += dts
         elif p.still:
             p.still_end = t
-            self._event("员工长时间未走动（结束）", t, staff_id=p.id, duration_s=round(t - (p.still_since or t), 1))
+            self._event("still_end", t, staff_id=p.id, duration_s=round(t - (p.still_since or t), 1))
         p.still = still
 
     def _phone(self, p: Person, t: float, box, phones, dts: float):
@@ -467,7 +679,7 @@ class CafeMonitor:
             self.bar_empty_since = t
         if not self.alert_on and guests > 0 and t - self.bar_empty_since >= self.cfg.alert_s:
             self.alert_on = True
-            self._event("提醒：吧台无人（开始）", self.bar_empty_since, guests=guests)
+            self._event("alert_start", self.bar_empty_since, guests=guests)
         if self.alert_on and guests > 0:
             self._alert_guests = max(getattr(self, "_alert_guests", 0), guests)
 
@@ -478,7 +690,7 @@ class CafeMonitor:
                             "end_t": round(t, 1), "duration_s": round(t - start, 1),
                             "max_guests": getattr(self, "_alert_guests", 0)})
         self._alert_guests = 0
-        self._event("提醒：吧台无人（结束）", t, duration_s=round(t - start, 1))
+        self._event("alert_end", t, duration_s=round(t - start, 1))
 
     def finish(self):
         """视频结束：把还没结束的座位/提醒收尾。"""
@@ -489,91 +701,145 @@ class CafeMonitor:
             self._end_alert(self.t)
 
     # ------------------------------------------------------------------- draw
+    def zname(self, name: str, T: Optional[dict] = None) -> str:
+        """默认区域名 BAR / T1 显示成当前语言：吧台 / 1号桌、BARRA / MESA 1。自己起的名字原样显示。"""
+        import re
+        T = T or self.T
+        m = re.fullmatch(r"BAR(\d*)", name)
+        if m:
+            return T["zone_bar"] + (m.group(1) or "")
+        m = re.fullmatch(r"T(\d+)", name)
+        if m:
+            return T["zone_table"].format(n=m.group(1))
+        return name
+
+    def _measure(self, text: str, px: int) -> Tuple[int, int]:
+        if self.td.ok:
+            return self.td.size(text, px)
+        (w, h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, px / 24, max(1, px // 14))
+        return w, h
+
     def draw(self, frame: np.ndarray) -> np.ndarray:
-        cfg = self.cfg
-        pipe = self.pipe
+        cfg, pipe, V = self.cfg, self.pipe, self.TV
         out = cv2.resize(frame, (pipe.ow, pipe.oh), interpolation=cv2.INTER_AREA) \
             if (frame.shape[1], frame.shape[0]) != (pipe.ow, pipe.oh) else frame.copy()
         f = pipe.ow / pipe.orig_size[0]
         lo = max(pipe.ow, pipe.oh)
         th = max(1, int(round(lo / 700)))
-        fs = max(0.42, lo / 1600)
         aa = cv2.LINE_AA
+        px_lab, px_zone, px_hud, px_ban = (max(12, int(lo / 80)), max(12, int(lo / 85)),
+                                           max(13, int(lo / 62)), max(14, int(lo / 50)))
+        ops: list = []
+        zn = lambda n: self.zname(n, V)
         if cfg.blur_faces:
             blur_heads(out, [o["box"] for o in self.objs], f)
 
         # 区域
         overlay = out.copy()
         for z in self.work:
-            pts = (np.array(z.points) * f).astype(np.int32)
-            cv2.fillPoly(overlay, [pts], C_STAFF)
-        for s in self.seats.values():
-            if s.active:
-                cv2.fillPoly(overlay, [(np.array(s.zone.points) * f).astype(np.int32)], self._seat_color(s))
+            cv2.fillPoly(overlay, [(np.array(z.points) * f).astype(np.int32)], C_STAFF)
+        for st in self.seats.values():
+            if st.active:
+                cv2.fillPoly(overlay, [(np.array(st.zone.points) * f).astype(np.int32)], self._seat_color(st))
         out = cv2.addWeighted(overlay, 0.18, out, 0.82, 0)
+        bar_empty = not any(o["_person"].status == "post" for o in self.objs)
         for z in self.work:
             pts = (np.array(z.points) * f).astype(np.int32)
             cv2.polylines(out, [pts], True, C_STAFF, th + 1, aa)
-            empty = not any(o["_person"].status == "post" for o in self.objs)
-            if empty and self.bar_empty_since is not None:
-                txt, col = f"{z.name}  EMPTY {fmt_dur(self.t - self.bar_empty_since)}", (C_ALERT if self.alert_on else C_WARN)
+            if bar_empty and self.bar_empty_since is not None:
+                txt = V["empty"].format(z=zn(z.name), d=fmt_dur(self.t - self.bar_empty_since))
+                col = C_ALERT if self.alert_on else C_WARN
             else:
-                txt, col = f"{z.name}  STAFFED", C_STAFF
+                txt, col = V["staffed"].format(z=zn(z.name)), C_STAFF
             p0 = pts.min(0)
-            mt._put_label(out, txt, (int(p0[0]), int(p0[1])), col, fs * 0.85, th, above=True)
-        for s in self.seats.values():
-            pts = (np.array(s.zone.points) * f).astype(np.int32)
+            ops.append(("label", txt, int(p0[0]), int(p0[1]), col, px_zone, True))
+        for st in self.seats.values():
+            pts = (np.array(st.zone.points) * f).astype(np.int32)
             p0 = pts.min(0)
-            if s.active:
-                col = self._seat_color(s)
+            if st.active:
+                col = self._seat_color(st)
                 cv2.polylines(out, [pts], True, col, th + 1, aa)
-                txt = f"{s.zone.name}  {fmt_dur(self.t - s.start)}" + (f"  x{s.people}" if s.people else "  (away)")
-                mt._put_label(out, txt, (int(p0[0]), int(p0[1])), col, fs * 0.85, th, above=True)
+                txt = f"{zn(st.zone.name)}  {fmt_dur(self.t - st.start)}  " + \
+                      (V["people"].format(n=st.people) if st.people else V["away"])
+                ops.append(("label", txt, int(p0[0]), int(p0[1]), col, px_zone, True))
             else:
                 cv2.polylines(out, [pts], True, (200, 200, 200), th, aa)
-                mt._put_label(out, s.zone.name, (int(p0[0]), int(p0[1])), (200, 200, 200), fs * 0.75, th, above=True)
+                ops.append(("label", zn(st.zone.name), int(p0[0]), int(p0[1]), (200, 200, 200), int(px_zone * 0.9), True))
 
-        # 左上角面板（先画，人物标签盖在它上面，不会被挡住）
+        # 左上角面板（先画底板，文字最后统一画）
         guests = sum(1 for o in self.objs if o["_person"].role == "guest")
         staff = [o for o in self.objs if o["_person"].role == "staff"]
         sessions = self.all_sessions()
         avg = (sum(x["duration_s"] for x in sessions) / len(sessions)) if sessions else 0
-        lines = [f"{self.clock(self.t)}",
-                 f"GUESTS {guests}" + (f"   TABLES {sum(1 for s in self.seats.values() if s.active)}/{len(self.seats)}"
-                                       if self.seats else ""),
-                 f"STAFF {len(staff)}" + (f"   AT POST {sum(1 for o in staff if o['_person'].status == 'post')}"
-                                          if self.work else ""),
-                 f"TODAY  TABLES {len(sessions)}  AVG STAY {fmt_dur(avg)}  PEAK {self.peak_guests}"]
-        mt._hud(out, lines, fs, th)
+        l2 = V["hud_guests"].format(n=guests)
+        if self.seats:
+            l2 += "    " + V["hud_tables"].format(a=sum(1 for x in self.seats.values() if x.active), b=len(self.seats))
+        l3 = V["hud_staff"].format(n=len(staff))
+        if self.work:
+            l3 += "    " + V["hud_post"].format(n=sum(1 for o in staff if o["_person"].status == "post"))
+        lines = [self.clock(self.t), l2, l3,
+                 V["hud_today"].format(n=len(sessions), avg=fmt_dur(avg), peak=self.peak_guests)]
+        sizes = [self._measure(x, px_hud) for x in lines]
+        lh = int(max(h for _, h in sizes) * 1.65)
+        pad = lh // 2
+        bw, bh = max(w for w, _ in sizes) + 2 * pad, lh * len(lines) + pad
+        x0, y0 = pad, pad
+        roi = out[y0:y0 + bh, x0:x0 + bw]
+        if roi.size:
+            out[y0:y0 + bh, x0:x0 + bw] = cv2.addWeighted(roi, 0.35, np.zeros_like(roi), 0.65, 0)
+        for i, x in enumerate(lines):
+            ops.append(("text", x, x0 + pad, y0 + pad // 2 + lh * i + (lh - sizes[i][1]) // 2,
+                        (80, 255, 120) if i == 0 else (255, 255, 255), px_hud))
+
         # 人
+        compact = len(self.objs) > 15
         for o in self.objs:
             p: Person = o["_person"]
             x1, y1, x2, y2 = (int(round(v * f)) for v in o["box"])
             if p.role == "staff":
                 col = C_STAFF
-                st = {"post": f"AT {o['_work'].name if o['_work'] else 'POST'}",
-                      "serving": f"SERVING {o['_seat'].name if o['_seat'] else ''}", "floor": "FLOOR"}[p.status]
-                txt = f"STAFF #{p.id}  {st}"
+                stt = {"post": V["post"].format(z=zn(o["_work"].name) if o["_work"] else ""),
+                       "serving": V["serving"].format(t=zn(o["_seat"].name) if o["_seat"] else ""),
+                       "floor": V["floor"]}[p.status]
+                txt = f"{V['staff']} #{p.id}  {stt}"
                 if p.still:
-                    txt += f"  STILL {fmt_dur(self.t - (p.still_since or self.t))}"
+                    txt += "  " + V["still"].format(d=fmt_dur(self.t - (p.still_since or self.t)))
                 if p.phone:
-                    txt += "  PHONE?"
+                    txt += "  " + V["phone"]
                 lab_col = C_ALERT if (p.still or p.phone) else col
             elif p.role == "guest":
                 col = lab_col = C_GUEST
-                txt = f"GUEST #{p.id}  {fmt_dur(self.t - p.first_t)}"
+                txt = f"{V['guest']} #{p.id}  {fmt_dur(self.t - p.first_t)}"
             else:
                 col = lab_col = C_UNKNOWN
                 txt = f"#{p.id}"
+            if compact:
+                txt = f"#{p.id}"
             cv2.rectangle(out, (x1, y1), (x2, y2), col, th + 1, aa)
-            mt._put_label(out, txt, (x1, y1), lab_col, fs * 0.8, th, above=True)
+            ops.append(("label", txt, x1, y1, lab_col, int(px_lab * (0.8 if compact else 1)), True))
 
+        # 提醒横幅
         if self.alert_on:
-            msg = f"BAR EMPTY {fmt_dur(self.t - self.bar_empty_since)}  -  {guests} GUESTS IN STORE"
-            (tw, tht), _ = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, fs * 1.1, th + 1)
-            x = (out.shape[1] - tw) // 2
-            cv2.rectangle(out, (x - 12, 8), (x + tw + 12, 8 + tht + 20), C_ALERT, -1)
-            cv2.putText(out, msg, (x, 8 + tht + 10), cv2.FONT_HERSHEY_SIMPLEX, fs * 1.1, (255, 255, 255), th + 1, aa)
+            msg = V["alert"].format(z=zn(self.work[0].name) if self.work else "", d=fmt_dur(self.t - self.bar_empty_since),
+                                    n=guests)
+            tw, tht = self._measure(msg, px_ban)
+            bx0 = max(0, (out.shape[1] - tw) // 2 - 14)
+            ops.append(("box", bx0, 8, bx0 + tw + 28, 8 + tht + 22, C_ALERT))
+            ops.append(("text", msg, bx0 + 14, 8 + 11, (255, 255, 255), px_ban))
+
+        if self.td.ok:
+            return self.td.render(out, ops)
+        for op in ops:                                     # 没有 Pillow：用 OpenCV 画（英文）
+            if op[0] == "label":
+                _, txt, x, y, col, px, above = op
+                mt._put_label(out, txt, (x, y), col, px / 24, max(1, px // 14), above=above)
+            elif op[0] == "text":
+                _, txt, x, y, col, px = op
+                h = self._measure(txt, px)[1]
+                cv2.putText(out, txt, (x, y + h), cv2.FONT_HERSHEY_SIMPLEX, px / 24, col, max(1, px // 14), aa)
+            else:
+                _, a, b, c, d, col = op
+                cv2.rectangle(out, (a, b), (c, d), col, -1)
         return out
 
     def _seat_color(self, s: SeatState):
@@ -627,7 +893,10 @@ class CafeMonitor:
 
     def write_reports(self, out_dir: str, meta: dict) -> Dict[str, str]:
         os.makedirs(out_dir, exist_ok=True)
+        T = self.T
         s = self.summary()
+        for e in s["events"]:
+            e["event_text"] = T["ev"].get(e["event"], e["event"])
         s = {"meta": meta, **s, "settings": self._settings()}
         files = {}
         files["summary"] = os.path.join(out_dir, "summary.json")
@@ -636,26 +905,28 @@ class CafeMonitor:
         files["seats"] = os.path.join(out_dir, "seats.csv")
         with open(files["seats"], "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
-            w.writerow(["桌位", "开始", "结束", "时长(分钟)", "最多人数"])
+            w.writerow(T["csv_seats"])
             for x in s["tables"]["list"]:
-                w.writerow([x["table"], x["start"], x["end"], round(x["duration_s"] / 60, 1), x["max_people"]])
+                w.writerow([self.zname(x["table"]), x["start"], x["end"], round(x["duration_s"] / 60, 1), x["max_people"]])
         files["staff"] = os.path.join(out_dir, "staff.csv")
         with open(files["staff"], "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
-            w.writerow(["员工编号", "识别依据", "首次出现", "最后出现", "在画面(分钟)", "在岗(分钟)", "桌边服务(分钟)",
-                        "其他区域(分钟)", "长时间未走动(分钟)", "桌边服务次数"] + (["疑似看手机(分钟)"] if self.cfg.phone else []))
+            w.writerow(T["csv_staff"] if self.cfg.phone else T["csv_staff"][:-1])
             for x in s["staff"]["tracks"]:
-                w.writerow([x["id"], {"uniform": "工服颜色", "zone": "员工区"}.get(x["role_by"], ""), x["first_seen"],
-                            x["last_seen"]] + [round(x[k] / 60, 1) for k in
-                                               ("visible_s", "at_post_s", "serving_s", "floor_s", "still_s")]
+                w.writerow([x["id"], T["by"].get(x["role_by"], ""), x["first_seen"], x["last_seen"]]
+                           + [round(x[k] / 60, 1) for k in ("visible_s", "at_post_s", "serving_s", "floor_s", "still_s")]
                            + [x["table_visits"]] + ([round(x["phone_s"] / 60, 1)] if self.cfg.phone else []))
         files["events"] = os.path.join(out_dir, "events.csv")
         with open(files["events"], "w", newline="", encoding="utf-8-sig") as fh:
             w = csv.writer(fh)
-            w.writerow(["时间", "事件", "详情"])
+            w.writerow(T["csv_events"])
             for e in s["events"]:
-                extra = {k: v for k, v in e.items() if k not in ("time", "t", "event")}
-                w.writerow([e["time"], e["event"], json.dumps(extra, ensure_ascii=False) if extra else ""])
+                extra = {k: v for k, v in e.items() if k not in ("time", "t", "event", "event_text")}
+                if "where" in extra:
+                    extra["where"] = T["where"].get(extra["where"], extra["where"])
+                if "table" in extra:
+                    extra["table"] = self.zname(extra["table"])
+                w.writerow([e["time"], e["event_text"], json.dumps(extra, ensure_ascii=False) if extra else ""])
         files["report"] = os.path.join(out_dir, "report.html")
         with open(files["report"], "w", encoding="utf-8") as fh:
             fh.write(self._html(s))
@@ -666,27 +937,26 @@ class CafeMonitor:
         return {"zones": [z.to_dict() for z in c.zones], "uniform": c.uniform_name or None,
                 "staff_zone_s": c.staff_zone_s, "idle_s": c.idle_s, "alert_s": c.alert_s,
                 "seat_grace_s": c.seat_grace_s, "seat_min_s": c.seat_min_s, "phone": c.phone,
-                "blur_faces": c.blur_faces, "model": c.model}
+                "blur_faces": c.blur_faces, "model": c.model, "lang": c.lang}
 
     def _html(self, s: dict) -> str:
         e = html.escape
+        T = self.T
         meta = s["meta"]
         st, tb, gs = s["staff"], s["tables"], s["guests"]
         dur = max(s["duration_s"], 1e-6)
-
-        def pct(x):
-            return f"{100 * x / dur:.0f}%"
+        sep = "　" if self.cfg.lang == "zh" else "  "
 
         def card(v, label):
             return f'<div class="card"><b>{e(str(v))}</b><span>{e(label)}</span></div>'
 
-        cards = [card(tb["sessions"], "桌次（翻台）"), card(fmt_dur(tb["avg_stay_s"]), "平均每桌停留"),
-                 card(gs["peak_at_once"], "同时在店最多顾客")]
+        cards = [card(tb["sessions"], T["c_sessions"]), card(fmt_dur(tb["avg_stay_s"]), T["c_avg"]),
+                 card(gs["peak_at_once"], T["c_peak"])]
         if st["bar_staffed_pct"] is not None:
-            cards.append(card(f"{st['bar_staffed_pct']:.0f}%", "吧台有人的时间"))
-        cards.append(card(len(s["alerts"]), "吧台无人提醒"))
+            cards.append(card(f"{st['bar_staffed_pct']:.0f}%", T["c_staffed"]))
+        cards.append(card(len(s["alerts"]), T["c_alerts"]))
 
-        # 时间轴：按时间分段的平均顾客数 + 吧台有人比例
+        # 时间轴：按时间分段的平均人数 + 吧台有人比例
         tl = s["timeline"]
         bars = ""
         if tl:
@@ -709,27 +979,28 @@ class CafeMonitor:
                 avg = sum(y["guests"] for y in g) / len(g)
                 avs = sum(y["staff"] for y in g) / len(g)
                 staffed = sum(1 for y in g if y["staff_at_post"] > 0) / len(g)
-                tip = (f'{e(self.clock(i * bsz))}：平均 {avg:.1f} 位顾客、{avs:.1f} 位员工'
-                       + (f'，吧台有人 {staffed * 100:.0f}%' if self.work else ''))
+                tip = T["tip"].format(t=self.clock(i * bsz), g=avg, s=avs) + \
+                    (T["tip_bar"].format(p=staffed * 100) if self.work else "")
                 for k, (v, col) in enumerate(((avg, "var(--guest)"), (avs, "var(--staff)"))):
                     hgt = (H - 30) * v / mx
                     if hgt > 0:
                         rects.append(f'<rect x="{i * bw + gap + k * half:.1f}" y="{H - 20 - hgt:.1f}" '
                                      f'width="{max(half - 1, 1):.1f}" height="{hgt:.1f}" rx="2" fill="{col}">'
-                                     f'<title>{tip}</title></rect>')
+                                     f'<title>{e(tip)}</title></rect>')
                 if self.work:
                     c2 = "var(--staff)" if staffed >= 0.8 else ("var(--warn)" if staffed >= 0.4 else "var(--alert)")
                     rects.append(f'<rect x="{i * bw + 2:.1f}" y="{H - 12}" width="{bw - 4:.1f}" height="6" rx="2" fill="{c2}"/>')
                 if n <= 12 or i % max(1, n // 8) == 0:
                     rects.append(f'<text x="{i * bw + bw / 2:.1f}" y="{H + 6}" text-anchor="middle">{e(self.clock(i * bsz))}</text>')
-            bars = (f'<svg viewBox="0 -4 {W} {H + 14}" class="chart" role="img" aria-label="顾客人数时间分布">{"".join(rects)}</svg>'
-                    f'<p class="note"><span class="dot" style="background:var(--guest)"></span>顾客　'
-                    f'<span class="dot" style="background:var(--staff)"></span>员工　柱子 = 每 {fmt_dur(bsz)} 的平均人数' +
-                    ('；下面细条 = 吧台有人的比例（蓝：基本一直有人，黄：一半时间，红：大多没人）' if self.work else '') + '</p>')
+            bars = (f'<svg viewBox="0 -4 {W} {H + 14}" class="chart" role="img" aria-label="{e(T["h_chart"])}">{"".join(rects)}</svg>'
+                    f'<p class="note"><span class="dot" style="background:var(--guest)"></span>{e(T["guest"].capitalize() if self.cfg.lang != "zh" else T["guest"])}{sep}'
+                    f'<span class="dot" style="background:var(--staff)"></span>{e(T["staff"].capitalize() if self.cfg.lang != "zh" else T["staff"])}{sep}'
+                    f'{e(T["legend"].format(b=fmt_dur(bsz)))}' + (e(T["legend_bar"]) if self.work else '') + '</p>')
 
-        rows_t = "".join(f"<tr><td>{e(x['table'])}</td><td>{x['sessions']}</td><td>{fmt_dur(x['occupied_s'])}</td>"
+        zn = self.zname
+        rows_t = "".join(f"<tr><td>{e(zn(x['table']))}</td><td>{x['sessions']}</td><td>{fmt_dur(x['occupied_s'])}</td>"
                          f"<td>{x['occupied_pct']:.0f}%</td></tr>" for x in tb["per_table"])
-        rows_s = "".join(f"<tr><td>{e(x['table'])}</td><td>{e(x['start'])} – {e(x['end'])}</td>"
+        rows_s = "".join(f"<tr><td>{e(zn(x['table']))}</td><td>{e(x['start'])} – {e(x['end'])}</td>"
                          f"<td>{fmt_dur(x['duration_s'])}</td><td>{x['max_people']}</td></tr>" for x in tb["list"])
         rows_staff = "".join(
             f"<tr><td>#{x['id']}</td><td>{e(x['first_seen'])} – {e(x['last_seen'])}</td>"
@@ -742,21 +1013,25 @@ class CafeMonitor:
         staff_total = st["at_post_s"] + st["serving_s"] + st["floor_s"]
         mix = ""
         if staff_total > 0:
-            parts = [("在岗", st["at_post_s"], "var(--staff)"), ("桌边服务", st["serving_s"], "var(--guest)"),
-                     ("其他区域", st["floor_s"], "var(--muted)")]
+            parts = [(T["mix_post"], st["at_post_s"], "var(--staff)"), (T["mix_serving"], st["serving_s"], "var(--guest)"),
+                     (T["mix_floor"], st["floor_s"], "var(--muted)")]
             mix = '<div class="mix">' + "".join(
-                f'<i style="width:{100 * v / staff_total:.1f}%;background:{c}" title="{k} {fmt_dur(v)}"></i>'
-                for k, v, c in parts if v > 0) + '</div><p class="note">' + "　".join(
-                f'<span class="dot" style="background:{c}"></span>{k} {fmt_dur(v)}（{100 * v / staff_total:.0f}%）'
-                for k, v, c in parts) + f'　·　桌边服务 {st["table_visits"]} 次　·　长时间未走动累计 {fmt_dur(st["still_s"])}</p>'
-        phone_th = "<th>疑似看手机</th>" if self.cfg.phone else ""
+                f'<i style="width:{100 * v / staff_total:.1f}%;background:{c}" title="{e(k)} {fmt_dur(v)}"></i>'
+                for k, v, c in parts if v > 0) + '</div><p class="note">' + sep.join(
+                f'<span class="dot" style="background:{c}"></span>{e(k)} {fmt_dur(v)} ({100 * v / staff_total:.0f}%)'
+                for k, v, c in parts) + sep + "·" + sep + e(T["mix_tail"].format(v=st["table_visits"], d=fmt_dur(st["still_s"]))) + '</p>'
+        th = lambda k: f"<th>{e(T[k])}</th>"
+        phone_th = th("th_phone") if self.cfg.phone else ""
         when = meta.get("generated", "")
-        return f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>门店日报</title>
+        src = os.path.basename(str(meta.get("source", ""))) or str(meta.get("source", ""))
+        lang_attr = {"zh": "zh-CN", "es": "es", "en": "en"}[self.cfg.lang]
+        empty = lambda k: f'<p class="empty">{e(T[k])}</p>'
+        return f"""<!doctype html><html lang="{lang_attr}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(T["title"])}</title>
 <style>
 :root{{--bg:#f7f6f3;--card:#fff;--fg:#1f1f1c;--mut:#6d6b66;--line:#e6e4df;--staff:#1f87eb;--guest:#3cbe46;--warn:#f0b400;--alert:#e2443a;--muted:#b9b6ae}}
 @media (prefers-color-scheme:dark){{:root:not([data-theme=light]){{--bg:#151513;--card:#1f1f1d;--fg:#ecebe6;--mut:#a3a19a;--line:#30302c;--muted:#5d5b55}}}}
-*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}}
 main{{max-width:880px;margin:0 auto;padding:28px 16px 60px}}h1{{font-size:24px;margin:0}}h2{{font-size:17px;margin:30px 0 10px}}
 .sub{{color:var(--mut);margin:4px 0 18px}}.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}}
 .card{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}}.card b{{display:block;font-size:26px;font-variant-numeric:tabular-nums}}.card span{{color:var(--mut);font-size:13px}}
@@ -766,20 +1041,179 @@ table{{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:t
 .mix{{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--line)}}.dot{{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}}
 .foot{{color:var(--mut);font-size:12px;margin-top:34px;border-top:1px solid var(--line);padding-top:12px}}.empty{{color:var(--mut)}}
 </style></head><body><main>
-<h1>门店日报</h1>
-<p class="sub">{e(os.path.basename(str(meta.get("source", ""))) or meta.get("source", ""))} · 时长 {fmt_dur(s["duration_s"])} · 生成于 {e(when)}</p>
+<h1>{e(T["title"])}</h1>
+<p class="sub">{e(src)} · {e(T["duration"])} {fmt_dur(s["duration_s"])} · {e(T["generated"])} {e(when)}</p>
 <div class="cards">{"".join(cards)}</div>
-<h2>人数时间分布</h2><div class="box">{bars or '<p class="empty">没有数据</p>'}</div>
-<h2>座位</h2><div class="box">{('<table><tr><th>桌位</th><th>桌次</th><th>累计有人</th><th>使用率</th></tr>' + rows_t + '</table>') if rows_t else '<p class="empty">没有划座位区</p>'}</div>
-{('<h2>每一桌明细</h2><div class="box"><table><tr><th>桌位</th><th>时间</th><th>停留</th><th>最多人数</th></tr>' + rows_s + '</table></div>') if rows_s else ''}
-<h2>员工</h2><div class="box">{mix or '<p class="empty">画面里没有识别到员工</p>'}
-{('<table style="margin-top:14px"><tr><th>编号</th><th>出现时间</th><th>在岗</th><th>桌边服务</th><th>其他区域</th><th>长时间未走动</th><th>服务次数</th>' + phone_th + '</tr>' + rows_staff + '</table>') if rows_staff else ''}
-<p class="note">编号是系统临时分配的：同一个员工被挡住或离开画面后再出现，可能会换一个编号，所以请看总时长，而不是按编号对应具体的人。</p></div>
-{('<h2>吧台无人提醒</h2><div class="box"><table><tr><th>时间</th><th>持续</th><th>当时在店顾客</th></tr>' + rows_alert + '</table></div>') if rows_alert else ''}
-<p class="foot">以上数据由摄像头画面自动统计，可能有误差（遮挡、光线、人挤在一起时尤其如此），仅供门店运营参考。
-"长时间未走动"只表示人在原地没有移动（可能在做咖啡、看单、等机器），不代表偷懒或违规，请结合实际情况判断，不要单凭此数据评价或处罚员工。
-在欧盟/西班牙使用：需提前书面告知员工、在店内张贴监控提示、录像一般 1 个月内删除。</p>
+<h2>{e(T["h_chart"])}</h2><div class="box">{bars or empty("no_data")}</div>
+<h2>{e(T["h_tables"])}</h2><div class="box">{('<table><tr>' + th("th_table") + th("th_sessions") + th("th_occupied") + th("th_usage") + '</tr>' + rows_t + '</table>') if rows_t else empty("no_seats")}</div>
+{('<h2>' + e(T["h_detail"]) + '</h2><div class="box"><table><tr>' + th("th_table") + th("th_time") + th("th_stay") + th("th_maxp") + '</tr>' + rows_s + '</table></div>') if rows_s else ''}
+<h2>{e(T["h_staff"])}</h2><div class="box">{mix or empty("no_staff")}
+{('<table style="margin-top:14px"><tr>' + th("th_id") + th("th_seen") + th("th_post") + th("th_serving") + th("th_floor") + th("th_still") + th("th_visits") + phone_th + '</tr>' + rows_staff + '</table>') if rows_staff else ''}
+<p class="note">{e(T["id_note"])}</p></div>
+{('<h2>' + e(T["h_alerts"]) + '</h2><div class="box"><table><tr>' + th("th_time") + th("th_last") + th("th_guests_then") + '</tr>' + rows_alert + '</table></div>') if rows_alert else ''}
+<p class="foot">{e(T["foot"])}</p>
 </main></body></html>"""
+
+
+# ============================================================================
+# 准确率检查：人工记录 vs 系统结果（试点实验用）
+# ============================================================================
+TRUTH_HEADER = ["桌位", "入座时间", "离开时间", "人数", "备注"]
+TRUTH_EXAMPLE = [
+    ["1号桌", "0:05:10", "0:42:30", "2", "示例：照着录像填，填完把这两行示例删掉"],
+    ["吧台无人", "0:15:00", "0:16:20", "", "示例：吧台没有员工的时间段也可以记（桌位写“吧台无人”）"],
+]
+
+
+def make_truth_template(path: str):
+    with open(path, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.writer(fh)
+        w.writerow(TRUTH_HEADER)
+        w.writerows(TRUTH_EXAMPLE)
+    return path
+
+
+def _parse_time(v: str) -> Optional[float]:
+    v = (v or "").strip().replace("：", ":")
+    if not v:
+        return None
+    parts = v.split(":")
+    try:
+        nums = [float(x) for x in parts]
+    except ValueError:
+        return None
+    if len(nums) == 3:
+        return nums[0] * 3600 + nums[1] * 60 + nums[2]
+    if len(nums) == 2:
+        return nums[0] * 60 + nums[1]
+    return nums[0]
+
+
+def _read_csv_any(path: str) -> List[List[str]]:
+    for enc in ("utf-8-sig", "gbk", "latin-1"):          # Excel 在中文 Windows 上另存的 CSV 是 GBK
+        try:
+            with open(path, newline="", encoding=enc) as fh:
+                return [r for r in csv.reader(fh)]
+        except UnicodeDecodeError:
+            continue
+    raise ValueError(f"读不了 {path}")
+
+
+def _norm_table(name: str, zones: List[str]) -> Optional[str]:
+    import re
+    n = (name or "").strip()
+    if not n:
+        return None
+    low = n.lower()
+    if any(k in low for k in ("吧台无人", "bar empty", "barra vac", "barra sin")):
+        return "__BAR_EMPTY__"
+    if n in zones:
+        return n
+    m = re.search(r"\d+", n)
+    if m and f"T{int(m.group())}" in zones:
+        return f"T{int(m.group())}"
+    for z in zones:
+        if z.lower() == low:
+            return z
+    return None
+
+
+def check_accuracy(out_dir: str, truth_path: str, clock: bool = False) -> dict:
+    """把人工记录（每桌入座/离开时间、吧台无人时间段）和系统结果对比，算识别率和时长误差。
+    clock=False：表里填的是录像播放器上的时间（从 0 开始）；clock=True：填的是画面上的钟点（需分析时用 --start-time）。"""
+    with open(os.path.join(out_dir, "summary.json"), encoding="utf-8") as fh:
+        S = json.load(fh)
+    zones = [z["name"] for z in S["settings"]["zones"] if z["type"] == "seat"]
+    off = 0.0
+    if clock:
+        sc = S["meta"].get("start_clock")
+        if not sc:
+            raise ValueError("用钟点对比需要分析时加 --start-time（例如 --start-time 14:00）")
+        hh, mm = (int(x) for x in sc.split(":")[:2])
+        off = hh * 3600 + mm * 60
+    rows = _read_csv_any(truth_path)
+    truth: Dict[str, List[Tuple[float, float]]] = {}
+    bar_empty: List[Tuple[float, float]] = []
+    skipped = []
+    for i, r in enumerate(rows[1:], start=2):
+        r = (r + [""] * 5)[:5]
+        if not any(x.strip() for x in r) or "示例" in r[4]:
+            continue
+        tname = _norm_table(r[0], zones)
+        a, b = _parse_time(r[1]), _parse_time(r[2])
+        if tname is None or a is None or b is None or b <= a:
+            skipped.append(i)
+            continue
+        a, b = a - off, b - off
+        if tname == "__BAR_EMPTY__":
+            bar_empty.append((a, b))
+        else:
+            truth.setdefault(tname, []).append((a, b))
+    sysd: Dict[str, List[Tuple[float, float]]] = {}
+    for x in S["tables"]["list"]:
+        sysd.setdefault(x["table"], []).append((x["start_t"], x["end_t"]))
+
+    def ov(p, q):
+        return max(0.0, min(p[1], q[1]) - max(p[0], q[0]))
+
+    lang = S["meta"].get("lang", "zh") if S["meta"].get("lang") in TEXT else "zh"
+
+    def disp(n):
+        import re
+        m = re.fullmatch(r"T(\d+)", n)
+        return TEXT[lang]["zone_table"].format(n=m.group(1)) if m else n
+
+    pairs, miss, extra = [], [], []
+    for tname in sorted(set(truth) | set(sysd)):
+        T_, Y = truth.get(tname, []), list(sysd.get(tname, []))
+        used = set()
+        for tr in T_:
+            best, bi = 0.0, None
+            for j, sy in enumerate(Y):
+                if j in used:
+                    continue
+                o = ov(tr, sy)
+                if o > best:
+                    best, bi = o, j
+            if bi is not None and best >= 0.3 * min(tr[1] - tr[0], Y[bi][1] - Y[bi][0]):
+                used.add(bi)
+                pairs.append((tname, tr, Y[bi]))
+            else:
+                miss.append((tname, tr))
+        extra += [(tname, Y[j]) for j in range(len(Y)) if j not in used]
+    n_truth = sum(len(v) for v in truth.values())
+    n_sys = sum(len(v) for v in sysd.values())
+    dur_err = [abs((sy[1] - sy[0]) - (tr[1] - tr[0])) for _, tr, sy in pairs]
+    rel_err = [abs((sy[1] - sy[0]) - (tr[1] - tr[0])) / max(tr[1] - tr[0], 1.0) for _, tr, sy in pairs]
+    res = {
+        "tables": {"truth_sessions": n_truth, "system_sessions": n_sys, "matched": len(pairs),
+                   "recall_pct": round(100 * len(pairs) / n_truth, 1) if n_truth else None,
+                   "precision_pct": round(100 * len(pairs) / n_sys, 1) if n_sys else None,
+                   "stay_abs_error_s": round(sum(dur_err) / len(dur_err), 1) if dur_err else None,
+                   "stay_rel_error_pct": round(100 * sum(rel_err) / len(rel_err), 1) if rel_err else None,
+                   "start_abs_error_s": round(sum(abs(sy[0] - tr[0]) for _, tr, sy in pairs) / len(pairs), 1) if pairs else None,
+                   "end_abs_error_s": round(sum(abs(sy[1] - tr[1]) for _, tr, sy in pairs) / len(pairs), 1) if pairs else None},
+        "skipped_rows": skipped,
+    }
+    if bar_empty and S["settings"]["zones"] and any(z["type"] == "work" for z in S["settings"]["zones"]):
+        tl = S["timeline"]
+        agree = sum(1 for x in tl if (x["staff_at_post"] == 0) == any(a <= x["t"] <= b for a, b in bar_empty))
+        res["bar"] = {"truth_empty_s": round(sum(b - a for a, b in bar_empty), 1),
+                      "system_empty_s": round(sum(1 for x in tl if x["staff_at_post"] == 0) * 1.0, 1),
+                      "agreement_pct": round(100 * agree / max(1, len(tl)), 1)}
+    with open(os.path.join(out_dir, "accuracy.csv"), "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.writer(fh)
+        w.writerow(["桌位", "结果", "人工 入座", "人工 离开", "人工 停留(秒)", "系统 入座", "系统 离开", "系统 停留(秒)", "停留误差(秒)"])
+        for tname, tr, sy in pairs:
+            w.writerow([disp(tname), "对上", fmt_dur(tr[0]), fmt_dur(tr[1]), round(tr[1] - tr[0]), fmt_dur(sy[0]), fmt_dur(sy[1]),
+                        round(sy[1] - sy[0]), round((sy[1] - sy[0]) - (tr[1] - tr[0]))])
+        for tname, tr in miss:
+            w.writerow([disp(tname), "系统漏了", fmt_dur(tr[0]), fmt_dur(tr[1]), round(tr[1] - tr[0]), "", "", "", ""])
+        for tname, sy in extra:
+            w.writerow([disp(tname), "系统多报", "", "", "", fmt_dur(sy[0]), fmt_dur(sy[1]), round(sy[1] - sy[0]), ""])
+    with open(os.path.join(out_dir, "accuracy.json"), "w", encoding="utf-8") as fh:
+        json.dump(res, fh, ensure_ascii=False, indent=2)
+    return res
 
 
 # ============================================================================
@@ -810,7 +1244,10 @@ def run(source: str, cfg: CafeConfig, out_dir: str, save_video: bool = True, sho
         clock0 = dt.datetime.now()
     mon = CafeMonitor(cfg, fps=eff_fps, clock0=clock0)
     os.makedirs(out_dir, exist_ok=True)
-    meta = {"source": str(source), "fps": round(fps, 2), "analysis_fps": round(eff_fps, 2), "version": __version__}
+    meta = {"source": str(source), "fps": round(fps, 2), "analysis_fps": round(eff_fps, 2), "version": __version__,
+            "lang": cfg.lang}
+    if start_clock:
+        meta["start_clock"] = start_clock
     writer = None
     win = "cafe monitor  (q / Esc = quit)"
     if show:
@@ -1052,7 +1489,44 @@ def _cli():
     s2.add_argument("--max-seconds", type=float, default=None, help="只分析前 N 秒")
     s2.add_argument("--show", action="store_true", help="边分析边弹窗看（摄像头时自动打开）")
     s2.add_argument("--no-video", action="store_true", help="不输出标注视频（更快）")
+    s2.add_argument("--lang", choices=sorted(TEXT), default=None, help="画面和日报的语言：zh 中文（默认）/ es 西班牙语 / en 英语")
+    s2.add_argument("--font", default=None, help="字体文件路径（一般不用填，会自动找系统字体）")
+    s3 = sub.add_parser("check", help="试点实验：把人工记录和系统结果对比，算准确率")
+    s3.add_argument("result", help="run 输出的文件夹，例如 output/cafe_test")
+    s3.add_argument("--truth", default=None, help="人工记录表（CSV）；不填则在结果文件夹里生成一个空模板")
+    s3.add_argument("--clock", action="store_true", help="表里填的是画面上的钟点（分析时要用 --start-time）")
     a = ap.parse_args()
+
+    if a.cmd == "check":
+        if not os.path.isfile(os.path.join(a.result, "summary.json")):
+            sys.exit(f"❌ {a.result} 里没有 summary.json：先用 run 分析录像")
+        if not a.truth:
+            path = make_truth_template(os.path.join(a.result, "人工记录.csv"))
+            print(f"已生成人工记录模板：{os.path.abspath(path)}")
+            print("用 Excel 打开，一边看录像一边填每桌的入座、离开时间（录像播放器上的时间），保存后运行：")
+            print(f"  python cafe_monitor.py check {a.result} --truth \"{path}\"")
+            return
+        try:
+            r = check_accuracy(a.result, a.truth, clock=a.clock)
+        except (ValueError, KeyError) as e:
+            sys.exit(f"❌ {e}")
+        t = r["tables"]
+        print(f"\n座位（桌次）：人工记了 {t['truth_sessions']} 桌，系统识别 {t['system_sessions']} 桌，对上 {t['matched']} 桌")
+        if t["recall_pct"] is not None:
+            print(f"   识别率 {t['recall_pct']}%（人工记的桌被系统找到的比例）")
+        if t["precision_pct"] is not None:
+            print(f"   准确率 {t['precision_pct']}%（系统报的桌是真的比例）")
+        if t["stay_abs_error_s"] is not None:
+            print(f"   停留时长平均误差 {fmt_dur(t['stay_abs_error_s'])}（约 {t['stay_rel_error_pct']}%）；"
+                  f"入座时间误差 {fmt_dur(t['start_abs_error_s'])}，离开时间误差 {fmt_dur(t['end_abs_error_s'])}")
+        if "bar" in r:
+            b = r["bar"]
+            print(f"吧台无人：人工记 {fmt_dur(b['truth_empty_s'])}，系统算 {fmt_dur(b['system_empty_s'])}，"
+                  f"逐秒一致率 {b['agreement_pct']}%")
+        if r["skipped_rows"]:
+            print(f"⚠️ 这些行没看懂，跳过了（桌名或时间格式不对）：第 {r['skipped_rows']} 行")
+        print(f"\n逐桌对比明细：{os.path.abspath(os.path.join(a.result, 'accuracy.csv'))}")
+        return
 
     if a.cmd == "setup":
         zones = setup(a.source, a.out, a.at)
@@ -1064,7 +1538,7 @@ def _cli():
     try:
         cfg = CafeConfig.load(a.zones, idle_s=a.idle, alert_s=a.alert, seat_grace_s=a.seat_grace,
                               seat_min_s=a.seat_min, staff_zone_s=a.staff_zone, analysis_fps=a.fps,
-                              model=a.model, imgsz=a.imgsz)
+                              model=a.model, imgsz=a.imgsz, lang=a.lang, font=a.font)
     except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
         sys.exit(f"❌ zones 文件有问题：{e}")
     try:
