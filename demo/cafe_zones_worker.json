@@ -1,0 +1,7 @@
+{
+  "zones": [
+    {"name": "BAR", "type": "work", "points": [[0, 520], [150, 350], [1010, 505], [430, 1080], [0, 1080]]}
+  ],
+  "uniform": {"name": "orange"},
+  "settings": {"idle_s": 4, "alert_s": 8, "staff_zone_s": 4}
+}

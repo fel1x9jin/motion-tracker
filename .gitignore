@@ -1,0 +1,17 @@
+# 运行时生成的结果
+output/
+jobs/
+__pycache__/
+*.pyc
+# 每个店自己划的区域、预览图（不同店不同，不进仓库）
+zones.json
+zones_preview.jpg
+*_preview.jpg
+# 运行时自动下载的模型 / 下载失败标记
+models/*.failed
+models/*.part
+models/face_detection_yunet_2023mar.onnx
+models/yolox_tiny.onnx
+# 系统文件
+.DS_Store
+Thumbs.db
