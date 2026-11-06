@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网球单打打法画像</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>网球单打打法画像</h1>
+      <p class="lead">本地处理。默认没有任何比赛数据。这是探索性记录，不是专业测评。</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="reset" class="ghost">清空，回到空白</button>
+    </div>
+  </header>
+  <p id="message" role="status"></p>
+  <div id="syntheticBanner" class="banner" hidden>合成测试数据，不是真实比赛。不能用来说明准确率。</div>
+
+  <main>
+    <section class="stage-card">
+      <div id="stage" class="stage">
+        <div id="empty" class="empty">
+          <strong>还没有视频</strong>
+          <span>导入一段固定在底线后方、单打全场都入镜的录像。没有视频时，不会生成球员画像。</span>
+        </div>
+        <img id="frame" alt="当前视频画面" hidden>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="transport">
+        <button type="button" id="play">播放</button>
+        <button type="button" id="prev">上一帧</button>
+        <button type="button" id="next">下一帧</button>
+        <input id="slider" type="range" min="0" max="1000" value="0" disabled>
+        <label>跳到秒 <input id="time" type="number" min="0" step="0.1" value="0" disabled></label>
+        <span id="timeLabel">00:00.0 / 00:00.0</span>
+      </div>
+      <p class="hint" id="modeHint">先导入视频。支持本机路径，或从电脑里选择文件。打不开、空文件会直接提示，不会假装有分析结果。</p>
+    </section>
+
+    <section class="steps">
+      <article>
+        <h2>1. 导入视频</h2>
+        <label class="file">选择视频文件<input id="file" type="file" accept="video/*,.mp4,.mov,.avi,.mkv"></label>
+        <label>或填写本机路径
+          <input id="path" type="text" placeholder="例如 D:\videos\match.mp4">
+        </label>
+        <button type="button" id="openPath">打开这个路径</button>
+        <p id="videoMeta" class="meta">尚未导入。</p>
+        <div id="relinkBox" hidden>
+          <p>会话里的视频文件找不到了。请指回原来的文件，标定和记录会保留。</p>
+          <input id="relinkPath" type="text" placeholder="原来的视频路径">
+          <button type="button" id="relink">重新连接视频</button>
+        </div>
+      </article>
+
+      <article>
+        <h2>2. 标定单打场地</h2>
+        <p>机位要固定在一侧底线后方，单打全场入镜。请点<strong>单打边线</strong>和两条底线的四个交点，不要点双打边线。</p>
+        <ol class="order">
+          <li>近端底线左角（靠近镜头、画面左侧）</li>
+          <li>近端底线右角</li>
+          <li>远端底线右角</li>
+          <li>远端底线左角</li>
+        </ol>
+        <p>单打场地按标准尺寸映射：宽 8.23 米，长 23.77 米。人站在底线外、脚被挡住、镜头一切换，脚点就会不准或被丢掉。</p>
+        <div class="row">
+          <button type="button" id="undoPoint">撤销一个点</button>
+          <button type="button" id="clearCalib">清除标定</button>
+          <button type="button" id="confirmCalib">确认标定</button>
+        </div>
+        <label class="check" id="overrideWrap" hidden>
+          <input id="override" type="checkbox">
+          我确认点的是单打四个角，机位也是底线后方。即使有警告，仍按这个标定估算（结果仍可能不准）。
+        </label>
+        <p id="calibStatus" class="meta">还没有点。</p>
+      </article>
+
+      <article>
+        <h2>3. 指定球员</h2>
+        <p>程序只给画面里的人一个临时编号，不知道真实身份。请点选你要看的那个人。挡住之后编号可能会变，把同一个人的几个编号都选上。认错的时间段可以排除。遮挡和漏检不会被编成轨迹。</p>
+        <div class="row">
+          <button type="button" id="track">检测画面里的人</button>
+          <button type="button" id="confirmPlayer">确认指定球员</button>
+          <button type="button" id="clearPlayer" class="ghost">重新指定</button>
+        </div>
+        <label>称呼（只是你起的名字）
+          <input id="label" type="text" maxlength="40" value="指定球员">
+        </label>
+        <div id="progressWrap" hidden>
+          <div id="progress"></div>
+          <span id="progressText"></span>
+        </div>
+        <p id="trackNote" class="meta"></p>
+        <div id="trackList"></div>
+        <h3>排除一段时间</h3>
+        <div class="row">
+          <label>从秒 <input id="ex0" type="number" step="0.1" min="0"></label>
+          <label>到秒 <input id="ex1" type="number" step="0.1" min="0"></label>
+          <button type="button" id="exclude">排除</button>
+        </div>
+        <div id="exclusionList"></div>
+        <h3>人工纠正脚点</h3>
+        <p class="hint">把画面停好，点「在画面上点脚底」，再点这个人双脚落地的位置。这是你标的点，不是自动识别。点与点间隔超过 0.30 秒，或移动快得不合理，仍然不会连成距离。</p>
+        <button type="button" id="footMode">在画面上点脚底</button>
+        <div id="manualList"></div>
+      </article>
+
+      <article>
+        <h2>4. 击球记录（完全人工）</h2>
+        <p>这一版<strong>不会</strong>自动识别正手、反手或落点。每条记录默认是未确认，确认之后才进入统计。可以改、可以删。</p>
+        <div class="split">
+          <div>
+            <label>时间（秒） <input id="evTime" type="number" step="0.1" min="0"></label>
+            <button type="button" id="useNow">用当前时间</button>
+            <label>类型
+              <select id="evStroke">
+                <option>正手</option>
+                <option>反手</option>
+                <option>发球</option>
+                <option>截击</option>
+                <option>高压</option>
+                <option>切削</option>
+                <option>其他</option>
+              </select>
+            </label>
+            <label>回合编号 <input id="evRally" type="text" maxlength="40" placeholder="可空，例如 1"></label>
+            <label>回合标记
+              <select id="evMark">
+                <option value="">不标记</option>
+                <option value="开始">开始</option>
+                <option value="结束">结束</option>
+              </select>
+            </label>
+            <label>备注 <input id="evNote" type="text" maxlength="200"></label>
+            <p id="landingText" class="meta">落点：未知</p>
+            <div class="row">
+              <button type="button" id="landingMode">在画面上点落点</button>
+              <button type="button" id="landingUnknown" class="ghost">落点改为未知</button>
+            </div>
+            <div class="row">
+              <button type="button" id="saveEvent">添加为未确认</button>
+              <button type="button" id="cancelEdit" class="ghost" hidden>取消编辑</button>
+            </div>
+          </div>
+          <div>
+            <p class="hint">也可以点这张单打示意图标注落点。近端底线在下方。</p>
+            <svg id="minimap" viewBox="0 0 82.3 237.7" role="img" aria-label="单打场地示意图">
+              <rect x="1" y="1" width="80.3" height="235.7" fill="#3d8f62" stroke="#fff" stroke-width="1.5"></rect>
+              <line x1="1" y1="54.85" x2="81.3" y2="54.85" stroke="#fff"></line>
+              <line x1="1" y1="118.85" x2="81.3" y2="118.85" stroke="#fff" stroke-width="1.6"></line>
+              <line x1="1" y1="182.85" x2="81.3" y2="182.85" stroke="#fff"></line>
+              <line x1="41.15" y1="54.85" x2="41.15" y2="182.85" stroke="#fff"></line>
+              <circle id="landingDot" cx="-10" cy="-10" r="3.2" fill="#f2d15a"></circle>
+            </svg>
+          </div>
+        </div>
+        <div id="eventList"></div>
+      </article>
+
+      <article>
+        <h2>5. 画像与导出</h2>
+        <p>只有导入了视频，并且你确认了球员或确认了击球，才会生成画像。样本不够就写证据不足，不会编造打法。</p>
+        <button type="button" id="refreshAnalysis">刷新画像</button>
+        <div id="analysis" class="analysis"></div>
+        <div id="preview" class="preview" hidden></div>
+        <div class="exports">
+          <a href="/api/export/report.html" target="_blank">打开 HTML 报告</a>
+          <a href="/api/export/summary.json" download="summary.json">下载 JSON</a>
+          <a href="/api/export/samples.csv" download="samples.csv">下载采样 CSV</a>
+          <a href="/api/export/events.csv" download="events.csv">下载击球 CSV</a>
+        </div>
+        <label>保存到文件夹
+          <input id="exportDir" type="text" value="output/tennis_report">
+        </label>
+        <button type="button" id="exportSave">保存报告文件</button>
+        <p id="exportResult" class="meta"></p>
+      </article>
+
+      <article>
+        <h2>6. 保存进度，下次接着做</h2>
+        <label>会话文件路径
+          <input id="sessionPath" type="text" placeholder="留空则保存到 output\tennis_sessions\session.json">
+        </label>
+        <div class="row">
+          <button type="button" id="saveSession">保存会话</button>
+          <button type="button" id="loadSession">按路径打开会话</button>
+        </div>
+        <label class="file">或选择会话文件<input id="sessionFile" type="file" accept="application/json,.json"></label>
+        <p id="sessionResult" class="meta"></p>
+      </article>
+
+      <details>
+        <summary>界面演示用的合成示例（不是比赛）</summary>
+        <p>这里会生成一段画出来的假画面和假轨迹，用来看按钮怎么走。画面和报告都会标明合成测试。它不能说明真实网球视频准不准。你自己的会话默认是空白的。</p>
+        <button type="button" id="synthetic" class="danger">打开合成示例</button>
+      </details>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

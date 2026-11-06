@@ -328,7 +328,19 @@ Excel 另存的 CSV（GBK 编码）也能读。
 
 演示素材：`classroom.mp4`、`worker-zone-detection.mp4` 来自 Intel IoT DevKit sample-videos（CC BY 4.0）。
 
-## 10. 原理（简述）
+## 10. 网球单打打法画像（本地）：`python -m tennis_style`
+
+固定在底线后方、单打全场入镜的视频，可以在浏览器里标定场地、指定一名球员、手工记录击球，并导出能核对的中文报告。默认是空白页，不自带比赛。击球是人工标注，不估计球速或旋转。真实网球视频上的准确性尚未验证。
+
+完整步骤（含把 Python 环境装到 G 盘的 PowerShell 命令）见 [tennis_style/README.md](tennis_style/README.md)。Windows 也可以双击 `tennis.bat`。
+
+```powershell
+G:\motion-tracker-venv\Scripts\python.exe -m tennis_style
+```
+
+浏览器打开 http://127.0.0.1:8765/ 。这个入口不改 `motion_tracker.py`、`cafe_monitor.py`、`server.py` 的原有用法。
+
+## 11. 原理（简述）
 
 1. **镜头运动估计**：画面均匀取特征点 → 光流跟踪 → RANSAC 拟合相似变换，抵消手抖和平移
 2. **检测**：motion = 背景建模 MOG2（镜头稳定时）/ 对齐后的三帧差分（镜头在动时）；`--small` 模式下先稳像再做背景建模；
@@ -345,6 +357,8 @@ server.py           HTTP 接口 + 上传测试页（只用标准库）
 camera_face.bat     Windows 双击：摄像头 + 人脸
 camera_motion.bat   Windows 双击：摄像头 + 运动物体
 cafe_monitor.py     门店运营分析：员工在岗 / 顾客座位时长 / 吧台无人提醒
+tennis_style/       网球单打打法画像（本地网页，不改上面三个入口）
+tennis.bat          Windows：打开网球打法画像
 cafe_setup.bat      Windows：划吧台和座位区域
 cafe_live.bat       Windows 双击：摄像头实时门店分析
 models/             模型：yolox_nano.onnx（人体识别，Apache 2.0）、Haar 人脸模型
